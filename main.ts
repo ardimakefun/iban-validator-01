@@ -11,13 +11,8 @@
 const fs = require('fs');
 const path = require('path');
 
-function main() {
-  const inDir = process.env.MAKEFUN_INPUT_DIR || '/input';
-  const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
-  const name = fs.readdirSync(inDir)[0];
-  const buf = fs.readFileSync(path.join(inDir, name));
-  const n = buf.length;
-
+// Lookup tables are built once at module load, before main() runs.
+function buildTables() {
   // VAL[c]: -1 invalid, 0..9 digit value, 10..35 letter value (either case).
   const VAL = new Int8Array(256).fill(-1);
   for (let c = 48; c <= 57; c++) VAL[c] = c - 48;
@@ -43,6 +38,19 @@ function main() {
   }
   for (let v = 0; v < 38; v++) TRANS[97 * 38 + v] = 97;
   const POW10 = [1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000];
+  return { VAL, VAL2, SP, TRANS, POW10 };
+}
+
+const { VAL, VAL2, SP, TRANS, POW10 } = buildTables();
+const VALID_BYTES = Buffer.from(' VALID\n');
+const INVALID_BYTES = Buffer.from(' INVALID\n');
+
+function main() {
+  const inDir = process.env.MAKEFUN_INPUT_DIR || '/input';
+  const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
+  const name = fs.readdirSync(inDir)[0];
+  const buf = fs.readFileSync(path.join(inDir, name));
+  const n = buf.length;
 
   let out = Buffer.allocUnsafe(n + 16384);
   let o = 0;
@@ -86,14 +94,9 @@ function main() {
     }
     out[o++] = cc0 && cc1 ? cc0 : 88;
     out[o++] = cc0 && cc1 ? cc1 : 88;
-    out[o++] = 32;
-    if (valid) {
-      out[o++] = 86; out[o++] = 65; out[o++] = 76; out[o++] = 73; out[o++] = 68;
-    } else {
-      out[o++] = 73; out[o++] = 78; out[o++] = 86; out[o++] = 65;
-      out[o++] = 76; out[o++] = 73; out[o++] = 68;
-    }
-    out[o++] = 10;
+    const verdict = valid ? VALID_BYTES : INVALID_BYTES;
+    out.set(verdict, o);
+    o += verdict.length;
     start = end + 1;
   }
 
